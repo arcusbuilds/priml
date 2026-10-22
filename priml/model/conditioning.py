@@ -15,7 +15,12 @@ import torch
 
 from priml.cost import Cost, elementwise_cost, matmul_cost, traffic
 from priml.math.diffusion.conditioning import timestep_embedding
-from priml.model.custom_types import ChannelsInOut, ChannelsOut, WeightedTensorModule
+from priml.model.custom_types import (
+    ChannelsInOut,
+    ChannelsOut,
+    HasResetParameters,
+    WeightedTensorModule,
+)
 from priml.model.embedding import Embedding
 from priml.model.init import kaiming_uniform, normal
 from priml.model.linear import Linear
@@ -96,6 +101,12 @@ class TimestepEmbedder(nn.Module):
             activation,
             nn.Linear(config.channels_out, config.channels_out),
         )
+
+    def reset_parameters(self) -> None:
+        """Initialize every parameter in place."""
+        for layer in self.mlp:
+            if isinstance(layer, HasResetParameters):
+                layer.reset_parameters()
 
     def frequencies(self, t: Tensor) -> Tensor:
         """Build raw sinusoidal features for a batch of times.
@@ -194,6 +205,10 @@ class LabelEmbedder(nn.Module):
         self.num_classes = config.channels_in
         self.dropout = config.dropout
         self.embedding_table = nn.Embedding(config.num_rows, config.channels_out)
+
+    def reset_parameters(self) -> None:
+        """Initialize every parameter in place."""
+        self.embedding_table.reset_parameters()
 
     def token_drop(self, labels: Tensor) -> Tensor:
         """Replace a random fraction of labels with the null class.

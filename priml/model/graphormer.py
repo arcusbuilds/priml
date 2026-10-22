@@ -524,6 +524,23 @@ class Graphormer(nn.Module):
         )
         self.apply(self._initialize)
 
+    def reset_parameters(self) -> None:
+        """Reset every child, then redraw Graphormer's normal initialization."""
+        for child in (
+            self.node,
+            self.degree,
+            self.token,
+            self.edge,
+            self.distance,
+            self.spatial,
+            self.virtual,
+            self.dropout,
+            *self.blocks,
+        ):
+            child.reset_parameters()
+        # ``_initialize`` overwrites every draw ``__init__`` makes before it.
+        self.apply(self._initialize)
+
     def _initialize(self, module: nn.Module) -> None:
         std = self.config.init_std
         if isinstance(module, nn.Linear):

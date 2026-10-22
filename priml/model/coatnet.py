@@ -539,30 +539,18 @@ class CoAtRelativeBias(CoAtModule):
         self.feature_size = config.feature_size
         self.num_heads = config.num_heads
         self.mlp = config.mlp.make()
-        yy, xx = torch.meshgrid(
-            torch.arange(height),
-            torch.arange(width),
-            indexing="ij",
-        )
-        coords = torch.stack([yy, xx]).flatten(1)
-        relative = (coords[:, :, None] - coords[:, None, :]).permute(1, 2, 0)
-        relative[:, :, 0] += height - 1
-        relative[:, :, 1] += width - 1
-        relative[:, :, 0] *= 2 * width - 1
-        self.relative_position_index = nn.Buffer(
-            relative.sum(-1).contiguous().view(-1),
-            persistent=False,
-        )
-        yy, xx = torch.meshgrid(
-            torch.arange(-(height - 1), height).to(torch.float32),
-            torch.arange(-(width - 1), width).to(torch.float32),
-            indexing="ij",
-        )
-        coordinates = torch.stack([yy, xx]).permute(1, 2, 0).contiguous()
-        self.rel_coords_log = nn.Buffer(
-            torch.sign(coordinates) * torch.log(1.0 + coordinates.abs()),
-            persistent=False,
-        )
+        index, coords_log = _relative_coordinates(height, width)
+        self.relative_position_index = nn.Buffer(index, persistent=False)
+        self.rel_coords_log = nn.Buffer(coords_log, persistent=False)
+
+    @override
+    def reset_parameters(self) -> None:
+        """Reset the MLP and recompute both coordinate buffers in place."""
+        super().reset_parameters()
+        index, coords_log = _relative_coordinates(*self.feature_size)
+        with torch.no_grad():
+            self.relative_position_index.copy_(index)
+            self.rel_coords_log.copy_(coords_log)
 
     def get_bias(self) -> Tensor:
         """Return a contiguous batch-broadcast attention bias.
@@ -580,6 +568,30 @@ class CoAtRelativeBias(CoAtModule):
             .unsqueeze(0)
             .contiguous()
         )
+
+
+def _relative_coordinates(height: int, width: int) -> tuple[Tensor, Tensor]:
+    """Return the flat relative-position index and the signed log coordinates."""
+    yy, xx = torch.meshgrid(
+        torch.arange(height),
+        torch.arange(width),
+        indexing="ij",
+    )
+    coords = torch.stack([yy, xx]).flatten(1)
+    relative = (coords[:, :, None] - coords[:, None, :]).permute(1, 2, 0)
+    relative[:, :, 0] += height - 1
+    relative[:, :, 1] += width - 1
+    relative[:, :, 0] *= 2 * width - 1
+    yy, xx = torch.meshgrid(
+        torch.arange(-(height - 1), height).to(torch.float32),
+        torch.arange(-(width - 1), width).to(torch.float32),
+        indexing="ij",
+    )
+    coordinates = torch.stack([yy, xx]).permute(1, 2, 0).contiguous()
+    return (
+        relative.sum(-1).contiguous().view(-1),
+        torch.sign(coordinates) * torch.log(1.0 + coordinates.abs()),
+    )
 
 
 class CoAtAttention(CoAtModule):

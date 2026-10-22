@@ -718,6 +718,20 @@ def test_relative_bias_indexes_every_ordered_offset_and_stays_out_of_the_state()
     }
 
 
+def test_relative_bias_reset_recomputes_both_buffers() -> None:
+    config = CoAtRelativeBias.Config(feature_size=(2, 3), num_heads=2)
+    eager = config.make()
+    with torch.device("meta"):
+        model = config.make()
+    model.to_empty(device="cpu")
+    with torch.no_grad():
+        model.relative_position_index.fill_(-1)
+        model.rel_coords_log.fill_(math.nan)
+    model.reset_parameters()
+    assert torch.equal(model.relative_position_index, eager.relative_position_index)
+    assert torch.equal(model.rel_coords_log, eager.rel_coords_log)
+
+
 if __name__ == "__main__":
     from priml.lib.testing.runner import test_main
 

@@ -74,6 +74,11 @@ class SparseDenseFusion(nn.Module):
         self.mask_token = nn.Parameter(torch.zeros(1, 1, config.channels))
         self.proj = nn.Linear(2 * config.channels, config.channels)
 
+    def reset_parameters(self) -> None:
+        """Initialize every parameter in place."""
+        nn.init.zeros_(self.mask_token)
+        self.proj.reset_parameters()
+
     @override
     def forward(
         self,

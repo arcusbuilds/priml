@@ -13,6 +13,7 @@ import torch
 from priml.cost import Cost, cost, elementwise_cost, matmul_cost
 from priml.model.attention.kernel import attention_kernel_cost
 from priml.model.attention.rope import RoPE, rotation_cost
+from priml.model.custom_types import HasResetParameters
 from priml.model.norm import RMSNorm
 
 
@@ -127,6 +128,16 @@ class ValueResidualAttention(nn.Module):
         self.v1_lambda = (
             nn.Parameter(torch.tensor(0.5)) if config.value_residual else None
         )
+
+    def reset_parameters(self) -> None:
+        """Initialize every parameter in place."""
+        self.qkv.reset_parameters()
+        for norm in (self.q_norm, self.k_norm):
+            if isinstance(norm, HasResetParameters):
+                norm.reset_parameters()
+        self.proj.reset_parameters()
+        if self.v1_lambda is not None:
+            nn.init.constant_(self.v1_lambda, 0.5)
 
     @override
     def forward(

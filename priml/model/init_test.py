@@ -17,6 +17,10 @@ from priml.model.attention.attention import Attention
 from priml.model.attention.gated_delta_net import GatedDeltaNet
 from priml.model.attention.mla import MultiHeadLatentAttention
 from priml.model.attention.rope import RoPE, RoPEMixed
+from priml.model.attention.value_residual import ValueResidualAttention
+from priml.model.coatnet import CoAtLinearMLP, CoAtRelativeBias
+from priml.model.conditioning import LabelEmbedder, TimestepEmbedder
+from priml.model.graphormer import Graphormer
 from priml.model.init import (
     call_init,
     dirac,
@@ -32,8 +36,10 @@ from priml.model.init import (
     xavier_uniform,
 )
 from priml.model.linear import EnsembleLinear, Linear
+from priml.model.min_gru import MinGRU, MinGRUBlock
 from priml.model.moe import MoE, SoftmaxRouter
 from priml.model.norm import CenteredRMSNorm
+from priml.model.token_routing import SparseDenseFusion
 from priml.model.transformer.block import TransformerBlock
 from priml.testing.golden import assert_text_golden
 
@@ -491,6 +497,14 @@ def test_dirac_conv2d():
         "rope_mixed_learnable",
         "rope_mixed_heads1",
         "rope_mixed_sum",
+        "min_gru",
+        "min_gru_block",
+        "timestep_embedder",
+        "label_embedder",
+        "sparse_dense_fusion",
+        "value_residual_attention",
+        "graphormer",
+        "coat_relative_bias",
     ],
 )
 def test_reset_parameters_reinitializes_every_param(name: str) -> None:
@@ -576,6 +590,39 @@ def test_reset_parameters_reinitializes_every_param(name: str) -> None:
                 learnable=True,
             ),
         ),
+        "min_gru": lambda: MinGRU.Config(
+            channels_in=3,
+            channels_hidden=4,
+            num_layers=2,
+        ).make(),
+        "min_gru_block": lambda: MinGRUBlock.Config(channels_hidden=4).make(),
+        "timestep_embedder": lambda: TimestepEmbedder.Config(
+            channels_out=8,
+            channels_frequency=4,
+        ).make(),
+        "label_embedder": lambda: LabelEmbedder.Config(
+            channels_in=5,
+            channels_out=8,
+        ).make(),
+        "sparse_dense_fusion": lambda: SparseDenseFusion.Config(channels=8).make(),
+        "value_residual_attention": lambda: ValueResidualAttention.Config(
+            channels=8,
+            heads=2,
+        ).make(),
+        "graphormer": lambda: Graphormer.Config(
+            channels_in=5,
+            channels_hidden=8,
+            heads=2,
+            num_layers=2,
+            edge_distances=4,
+            max_hops=3,
+            edge=Linear.Config(channels_in=6, bias=True, init_bias=None),
+        ).make(),
+        "coat_relative_bias": lambda: CoAtRelativeBias.Config(
+            feature_size=(2, 3),
+            num_heads=4,
+            mlp=CoAtLinearMLP.Config(channels_hidden=6),
+        ).make(),
     }
     model = builders[name]()
     # Name -> tensor over params + buffers, matching the materialize audit.

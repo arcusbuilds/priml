@@ -61,6 +61,7 @@ import torch
 
 from priml.cost import Cost, elementwise_cost, matmul_cost
 from priml.kernel import jit_kernel, require_power_of_two
+from priml.model.custom_types import HasResetParameters
 from priml.model.linear import Linear
 
 
@@ -205,10 +206,19 @@ class MinGRU(nn.Module):
             if input_channels == channels
             else nn.Linear(input_channels, channels, bias=False)
         )
-        self.layers = nn.ModuleList(
+        self.layers: nn.ModuleList[nn.Linear] = nn.ModuleList(
             nn.Linear(channels, slices * channels, bias=False)
             for _ in range(config.num_layers)
         )
+
+    def reset_parameters(self) -> None:
+        """Initialize every parameter in place."""
+        if isinstance(self.highway, HasResetParameters):
+            self.highway.reset_parameters()
+        if isinstance(self.input_projection, nn.Linear):
+            self.input_projection.reset_parameters()
+        for layer in self.layers:
+            layer.reset_parameters()
 
     def initial_state(
         self,
@@ -851,6 +861,12 @@ class MinGRUBlock(nn.Module):
         super().__init__()
         self.proj_gates = config.proj_gates.make()
         self.scan = config.scan.make()
+
+    def reset_parameters(self) -> None:
+        """Initialize every parameter in place."""
+        self.proj_gates.reset_parameters()
+        if isinstance(self.scan, HasResetParameters):
+            self.scan.reset_parameters()
 
     @override
     def forward(
